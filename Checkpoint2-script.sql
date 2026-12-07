@@ -369,6 +369,119 @@ BEGIN
     );
 END;
 
+
+DROP TRIGGER IF EXISTS trg_AfterReviewDelete;
+
+CREATE TRIGGER trg_AfterReviewDelete
+AFTER DELETE ON Review
+FOR EACH ROW
+WHEN OLD.movie_id IS NOT NULL
+BEGIN
+
+    -- Update Movie averages
+    UPDATE Movies
+    SET
+        avg_critic_rating = COALESCE((
+            SELECT AVG(Review.rating)
+            FROM Review
+            JOIN User ON Review.user_id = User.user_id
+            WHERE Review.movie_id = OLD.movie_id
+              AND User.user_type = 'CRITIC'
+              AND Review.rating <> -1.0
+        ), -1.0),
+
+        avg_pub_rating = COALESCE((
+            SELECT AVG(Review.rating)
+            FROM Review
+            JOIN User ON Review.user_id = User.user_id
+            WHERE Review.movie_id = OLD.movie_id
+              AND User.user_type = 'PUBLIC'
+              AND Review.rating <> -1.0
+        ), -1.0)
+
+    WHERE movie_id = OLD.movie_id;
+
+
+    -- Update Actor averages
+    UPDATE Actor
+    SET
+        avg_critic_score = COALESCE((
+            SELECT AVG(Review.rating)
+            FROM Review
+            JOIN User ON Review.user_id = User.user_id
+            WHERE Review.movie_id IN (
+                SELECT movie_id
+                FROM Stars_In
+                WHERE actor_id = Actor.person_id
+            )
+              AND User.user_type = 'CRITIC'
+              AND Review.rating <> -1.0
+        ), -1.0),
+
+        avg_pub_score = COALESCE((
+            SELECT AVG(Review.rating)
+            FROM Review
+            JOIN User ON Review.user_id = User.user_id
+            WHERE Review.movie_id IN (
+                SELECT movie_id
+                FROM Stars_In
+                WHERE actor_id = Actor.person_id
+            )
+              AND User.user_type = 'PUBLIC'
+              AND Review.rating <> -1.0
+        ), -1.0)
+
+    WHERE person_id IN (
+        SELECT actor_id
+        FROM Stars_In
+        WHERE movie_id = OLD.movie_id
+    );
+
+
+    -- Update Director averages
+    UPDATE Director
+    SET
+        avg_critic_score = COALESCE((
+            SELECT AVG(Review.rating)
+            FROM Review
+            JOIN User ON Review.user_id = User.user_id
+            WHERE Review.movie_id IN (
+                SELECT movie_id
+                FROM Directs
+                WHERE director_id = Director.person_id
+            )
+              AND User.user_type = 'CRITIC'
+              AND Review.rating <> -1.0
+        ), -1.0),
+
+        avg_pub_score = COALESCE((
+            SELECT AVG(Review.rating)
+            FROM Review
+            JOIN User ON Review.user_id = User.user_id
+            WHERE Review.movie_id IN (
+                SELECT movie_id
+                FROM Directs
+                WHERE director_id = Director.person_id
+            )
+              AND User.user_type = 'PUBLIC'
+              AND Review.rating <> -1.0
+        ), -1.0)
+
+    WHERE person_id IN (
+        SELECT director_id
+        FROM Directs
+        WHERE movie_id = OLD.movie_id
+    );
+END;
+
+
+CREATE TRIGGER trg_BeforeUserDelete
+BEFORE DELETE ON User
+FOR EACH ROW
+BEGIN
+    DELETE FROM Review WHERE user_id = OLD.user_id;
+END;
+
 Delete From Review
 Where review_id = 95;
 
